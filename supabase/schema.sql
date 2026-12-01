@@ -17,6 +17,7 @@ create table if not exists public.profiles (
   avatar_url text,
   is_admin boolean not null default false,
   is_active boolean not null default true,
+  default_in_split boolean not null default true,
   must_change_password boolean not null default true,
   color text not null default '#6366f1',
   created_at timestamptz not null default now()
@@ -127,10 +128,21 @@ security definer
 set search_path = public
 as $$
 begin
+  -- Prevent deactivating the active Admin
+  if NEW.is_admin = true and NEW.is_active = false then
+    raise exception 'Cannot mark the active Admin as inactive. Transfer the Admin role first.';
+  end if;
+
   -- Allow service_role or internal RPCs (when auth.uid() is null)
   if auth.uid() is not null and not public.is_current_user_admin() then
     if NEW.is_admin is distinct from OLD.is_admin then
       raise exception 'Only the Admin can transfer Admin privileges.';
+    end if;
+    if NEW.is_active is distinct from OLD.is_active then
+      raise exception 'Only the Admin can change member active status.';
+    end if;
+    if NEW.default_in_split is distinct from OLD.default_in_split then
+      raise exception 'Only the Admin can change default split checkboxes.';
     end if;
     if NEW.auth_user_id is distinct from OLD.auth_user_id then
       raise exception 'Cannot change auth_user_id.';
@@ -316,7 +328,12 @@ create policy "Members read expenses"
 create policy "Members insert expenses"
   on public.expenses for insert
   to authenticated
-  with check (public.current_profile_id() is not null);
+  with check (
+    exists (
+      select 1 from public.profiles
+      where auth_user_id = auth.uid() and is_active = true
+    )
+  );
 
 create policy "Creator or admin update expenses"
   on public.expenses for update
@@ -359,7 +376,12 @@ create policy "Members read payments"
 create policy "Members insert payments"
   on public.payments for insert
   to authenticated
-  with check (public.current_profile_id() is not null);
+  with check (
+    exists (
+      select 1 from public.profiles
+      where auth_user_id = auth.uid() and is_active = true
+    )
+  );
 
 create policy "Payer or admin update payments"
   on public.payments for update
@@ -502,6 +524,7 @@ create table if not exists public.push_subscriptions (
 
 alter table public.push_subscriptions enable row level security;
 
+drop policy if exists "Users can manage their own subscriptions" on public.push_subscriptions;
 create policy "Users can manage their own subscriptions"
   on public.push_subscriptions
   for all

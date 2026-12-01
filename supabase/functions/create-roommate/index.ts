@@ -109,6 +109,7 @@ Deno.serve(async (req) => {
     const upiId = String(body.upi_id || '').trim();
     const phone = body.phone ? String(body.phone).trim() : null;
     const color = String(body.color || '#8b5cf6');
+    const defaultInSplit = body.default_in_split !== undefined ? Boolean(body.default_in_split) : true;
 
     if (!cleanUsername || cleanUsername.length < 3) {
       return new Response(
@@ -175,6 +176,7 @@ Deno.serve(async (req) => {
         color,
         is_admin: false,
         is_active: true,
+        default_in_split: defaultInSplit,
         must_change_password: true,
       })
       .select()

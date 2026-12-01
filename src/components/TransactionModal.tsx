@@ -50,10 +50,30 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   const [notes, setNotes] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Active profiles & admin-configured default split participants
+  const activeProfiles = useMemo(
+    () => profiles.filter((p) => p.is_active !== false),
+    [profiles]
+  );
+
+  const defaultParticipantIds = useMemo(() => {
+    const defaults = activeProfiles
+      .filter((p) => p.default_in_split !== false)
+      .map((p) => p.id);
+    return defaults.length > 0 ? defaults : activeProfiles.map((p) => p.id);
+  }, [activeProfiles]);
+
+  // Show active profiles in split checkboxes (+ any inactive member already on an edited expense)
+  const splitSelectableProfiles = useMemo(() => {
+    if (!editingExpense) return activeProfiles;
+    const existingSet = new Set(editingExpense.participant_ids);
+    return profiles.filter((p) => p.is_active !== false || existingSet.has(p.id));
+  }, [profiles, activeProfiles, editingExpense]);
+
   // Admin Transfer fields
   const otherRoommates = useMemo(
-    () => profiles.filter((p) => p.id !== activeAdmin?.id),
-    [profiles, activeAdmin]
+    () => activeProfiles.filter((p) => p.id !== activeAdmin?.id),
+    [activeProfiles, activeAdmin]
   );
   const [transferFromId, setTransferFromId] = useState<string>('');
   const [transferDate, setTransferDate] = useState(() => new Date().toISOString().slice(0, 10));
@@ -75,7 +95,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
       setAmountStr('');
       setCategory('Grocery');
       setPaidById(currentUser.id);
-      setParticipantIds(profiles.map((p) => p.id));
+      setParticipantIds(defaultParticipantIds);
       setNotes('');
 
       if (isCurrentUserAdmin) {
@@ -85,7 +105,15 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
       }
       setTransferDate(new Date().toISOString().slice(0, 10));
     }
-  }, [editingExpense, isOpen, defaultTab, profiles, currentUser, isCurrentUserAdmin, otherRoommates]);
+  }, [
+    editingExpense,
+    isOpen,
+    defaultTab,
+    defaultParticipantIds,
+    currentUser,
+    isCurrentUserAdmin,
+    otherRoommates,
+  ]);
 
   const numericAmount = parseFloat(amountStr) || 0;
 
@@ -114,12 +142,9 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
     );
   };
 
-  const selectAllParticipants = () => setParticipantIds(profiles.map((p) => p.id));
+  const selectAllActiveParticipants = () => setParticipantIds(activeProfiles.map((p) => p.id));
 
-  const selectFourOnly = () => {
-    const withoutYash = profiles.filter((p) => p.username !== 'yashwanth').map((p) => p.id);
-    setParticipantIds(withoutYash.length > 0 ? withoutYash : profiles.slice(0, 4).map((p) => p.id));
-  };
+  const selectDefaultParticipants = () => setParticipantIds(defaultParticipantIds);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -366,7 +391,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                       onChange={(e) => setPaidById(e.target.value)}
                       className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                     >
-                      {profiles.map((p) => (
+                      {activeProfiles.map((p) => (
                         <option key={p.id} value={p.id}>
                           {p.name} {p.id === currentUser.id ? '(You)' : ''}
                         </option>
@@ -384,30 +409,31 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-semibold text-slate-300">
-                    Split Equally Among ({participantIds.length}/{profiles.length})
+                    Split Equally Among ({participantIds.length}/{splitSelectableProfiles.length})
                   </label>
                   <div className="flex items-center gap-2 text-xs">
                     <button
                       type="button"
-                      onClick={selectAllParticipants}
-                      className="text-indigo-400 hover:text-indigo-300"
+                      onClick={selectDefaultParticipants}
+                      className="text-indigo-400 hover:text-indigo-300 font-semibold"
                     >
-                      All {profiles.length}
+                      Default ({defaultParticipantIds.length})
                     </button>
                     <span className="text-slate-600">|</span>
                     <button
                       type="button"
-                      onClick={selectFourOnly}
+                      onClick={selectAllActiveParticipants}
                       className="text-slate-400 hover:text-slate-300"
                     >
-                      4-Way
+                      All Active ({activeProfiles.length})
                     </button>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                  {profiles.map((p) => {
+                  {splitSelectableProfiles.map((p) => {
                     const isChecked = participantIds.includes(p.id);
+                    const isInactive = p.is_active === false;
                     return (
                       <button
                         key={p.id}
@@ -420,7 +446,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                         }`}
                       >
                         <div
-                          className={`w-4 h-4 rounded flex items-center justify-center border text-[10px] ${
+                          className={`w-4 h-4 rounded flex items-center justify-center border text-[10px] shrink-0 ${
                             isChecked
                               ? 'bg-indigo-600 border-indigo-500 text-white'
                               : 'border-slate-700'
@@ -428,7 +454,10 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                         >
                           {isChecked && <Check className="w-3 h-3 stroke-[3]" />}
                         </div>
-                        <span>{p.name}</span>
+                        <span className="truncate">
+                          {p.name}
+                          {isInactive ? ' (Inactive)' : ''}
+                        </span>
                       </button>
                     );
                   })}

@@ -32,6 +32,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     activeAdmin,
     isCurrentCycleActive,
     isCurrentUserAdmin,
+    isCurrentUserActive,
   } = useApp();
 
   const totalRoomExpenses = cycleExpenses.reduce((sum, e) => sum + e.amount, 0);
@@ -73,13 +74,15 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         {/* Quick Actions */}
         {isCurrentCycleActive && (
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              onClick={() => onOpenTransactionModal('expense')}
-              className="flex-1 sm:flex-initial px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-lg shadow-indigo-600/25 flex items-center justify-center gap-1.5 transition-all"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Log Transaction</span>
-            </button>
+            {isCurrentUserActive && (
+              <button
+                onClick={() => onOpenTransactionModal('expense')}
+                className="flex-1 sm:flex-initial px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-lg shadow-indigo-600/25 flex items-center justify-center gap-1.5 transition-all"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Log Transaction</span>
+              </button>
+            )}
             <button
               onClick={() => onOpenSettlementModal()}
               className="flex-1 sm:flex-initial px-4 py-2.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600 text-emerald-300 hover:text-white border border-emerald-500/30 text-xs font-bold flex items-center justify-center gap-1.5 transition-all"

@@ -15,6 +15,7 @@ export interface Profile {
   avatar_url?: string | null;
   is_admin: boolean;
   is_active?: boolean;
+  default_in_split?: boolean;
   must_change_password?: boolean;
   color?: string;
   created_at: string;

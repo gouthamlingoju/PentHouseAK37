@@ -11,8 +11,8 @@ export const AdminTransferModal: React.FC<AdminTransferModalProps> = ({
   isOpen,
   onClose,
 }) => {
-  const { profiles, currentUser, activeAdmin, transferAdminRole } = useApp();
-  const otherProfiles = profiles.filter((p) => p.id !== activeAdmin?.id);
+  const { profiles, activeAdmin, transferAdminRole } = useApp();
+  const otherProfiles = profiles.filter((p) => p.id !== activeAdmin?.id && p.is_active !== false);
   const [selectedAdminId, setSelectedAdminId] = useState(otherProfiles[0]?.id || '');
   const [isConfirmed, setIsConfirmed] = useState(false);
   const [isTransferring, setIsTransferring] = useState(false);

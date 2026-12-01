@@ -13,8 +13,17 @@ export const StandingCards: React.FC<StandingCardsProps> = ({ onSettleWithUser }
   const { standings, currentUser, activeAdmin, isCurrentCycleActive, isCurrentUserAdmin } = useApp();
 
   // Privacy: Non-admin members only see their own standing, never other roommates' outstandings
+  // Also hide inactive members who have 0 balance & 0 activity in this cycle
   const visibleStandings = isCurrentUserAdmin
-    ? standings
+    ? standings.filter(
+        (s) =>
+          s.profile.is_active !== false ||
+          Math.abs(s.netBalance) > 0.01 ||
+          s.totalPayments > 0 ||
+          s.totalExpenseShare > 0 ||
+          s.closedSettlementsPaid > 0 ||
+          s.closedSettlementsReceived > 0
+      )
     : standings.filter((s) => s.profile.id === currentUser.id);
 
   return (
@@ -82,6 +91,11 @@ export const StandingCards: React.FC<StandingCardsProps> = ({ onSettleWithUser }
                         {isMe && (
                           <span className="text-[10px] font-extrabold uppercase px-1.5 py-0.2 rounded bg-indigo-500/30 text-indigo-300 border border-indigo-500/40 shrink-0">
                             YOU
+                          </span>
+                        )}
+                        {s.profile.is_active === false && (
+                          <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-slate-800 text-slate-400 border border-slate-700 shrink-0">
+                            Inactive
                           </span>
                         )}
                       </div>

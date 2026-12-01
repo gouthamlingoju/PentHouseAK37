@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
 import {
   Crown,
@@ -18,6 +18,9 @@ import {
   Loader2,
   Bell,
   Send,
+  UserX,
+  Check,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { Avatar } from '../components/Avatar';
 import { dispatchPushNotification } from '../lib/pushNotifications';
@@ -44,6 +47,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     isCurrentUserAdmin,
     isCurrentCycleActive,
     adminResetRoommatePassword,
+    setMemberActiveStatus,
+    updateDefaultSplitMembers,
     refreshData,
     resetData,
     signOut,
@@ -55,9 +60,59 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   } = useApp();
 
   const [resettingId, setResettingId] = useState<string | null>(null);
+  const [togglingActiveId, setTogglingActiveId] = useState<string | null>(null);
+  const [savingDefaults, setSavingDefaults] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
   const [togglingPush, setTogglingPush] = useState(false);
   const [sendingTest, setSendingTest] = useState(false);
+
+  const activeMembers = useMemo(
+    () => profiles.filter((p) => p.is_active !== false),
+    [profiles]
+  );
+  const inactiveCount = profiles.length - activeMembers.length;
+
+  const savedDefaultSplitIds = useMemo(
+    () => activeMembers.filter((p) => p.default_in_split !== false).map((p) => p.id),
+    [activeMembers]
+  );
+  const [draftDefaultSplitIds, setDraftDefaultSplitIds] = useState<string[]>(savedDefaultSplitIds);
+
+  useEffect(() => {
+    setDraftDefaultSplitIds(savedDefaultSplitIds);
+  }, [savedDefaultSplitIds]);
+
+  const hasDefaultSplitChanges = useMemo(() => {
+    if (draftDefaultSplitIds.length !== savedDefaultSplitIds.length) return true;
+    const savedSet = new Set(savedDefaultSplitIds);
+    return draftDefaultSplitIds.some((id) => !savedSet.has(id));
+  }, [draftDefaultSplitIds, savedDefaultSplitIds]);
+
+  const handleToggleMemberActive = async (profileId: string, currentlyActive: boolean) => {
+    if (togglingActiveId) return;
+    setTogglingActiveId(profileId);
+    try {
+      await setMemberActiveStatus(profileId, !currentlyActive);
+    } finally {
+      setTogglingActiveId(null);
+    }
+  };
+
+  const toggleDraftDefaultSplit = (profileId: string) => {
+    setDraftDefaultSplitIds((prev) =>
+      prev.includes(profileId) ? prev.filter((id) => id !== profileId) : [...prev, profileId]
+    );
+  };
+
+  const handleSaveDefaultSplit = async () => {
+    if (savingDefaults || draftDefaultSplitIds.length === 0) return;
+    setSavingDefaults(true);
+    try {
+      await updateDefaultSplitMembers(draftDefaultSplitIds);
+    } finally {
+      setSavingDefaults(false);
+    }
+  };
 
   const handleTogglePush = async () => {
     setTogglingPush(true);
@@ -205,10 +260,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             </div>
             <div>
               <h3 className="text-base font-bold text-white">
-                PentHouse AK37 Roommates ({profiles.length})
+                PentHouse AK37 Members ({profiles.length})
               </h3>
               <p className="text-xs text-slate-400">
-                Active members with authenticated ledger access
+                {activeMembers.length} active
+                {inactiveCount > 0 ? ` • ${inactiveCount} not active` : ''}
               </p>
             </div>
           </div>
@@ -219,52 +275,181 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-lg shadow-emerald-600/25 flex items-center justify-center gap-1.5 transition-all"
             >
               <UserPlus className="w-4 h-4" />
-              <span>Add New Roommate</span>
+              <span>Add Member</span>
             </button>
           )}
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          {profiles.map((p) => (
-            <div
-              key={p.id}
-              className="rounded-xl bg-slate-950/70 border border-slate-800 p-3.5 flex items-center justify-between gap-3"
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <Avatar
-                  name={p.name}
-                  avatarUrl={p.avatar_url}
-                  color={p.color}
-                  size="md"
-                />
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-sm font-bold text-white truncate">{p.name}</span>
-                    {p.is_admin && <Crown className="w-3.5 h-3.5 text-amber-400 shrink-0" />}
+          {profiles.map((p) => {
+            const isActive = p.is_active !== false;
+            const isTogglingThis = togglingActiveId === p.id;
+            return (
+              <div
+                key={p.id}
+                className={`rounded-xl border p-3.5 flex items-center justify-between gap-3 transition-all ${
+                  isActive
+                    ? 'bg-slate-950/70 border-slate-800'
+                    : 'bg-slate-950/35 border-slate-800/60 opacity-75'
+                }`}
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <Avatar
+                    name={p.name}
+                    avatarUrl={p.avatar_url}
+                    color={p.color}
+                    size="md"
+                    className={!isActive ? 'grayscale' : ''}
+                  />
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-sm font-bold text-white truncate">{p.name}</span>
+                      {p.is_admin && <Crown className="w-3.5 h-3.5 text-amber-400 shrink-0" />}
+                      <span
+                        className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full border ${
+                          isActive
+                            ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                            : 'bg-slate-800 text-slate-400 border-slate-700'
+                        }`}
+                      >
+                        {isActive ? 'Active' : 'Not Active'}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-400 font-mono truncate">
+                      @{p.username} • {p.upi_id}
+                    </div>
                   </div>
-                  <div className="text-[11px] text-slate-400 font-mono truncate">
-                    @{p.username} • {p.upi_id}
+                </div>
+
+                {isCurrentUserAdmin && (
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {!p.is_admin && (
+                      <button
+                        type="button"
+                        onClick={() => handleToggleMemberActive(p.id, isActive)}
+                        disabled={Boolean(togglingActiveId)}
+                        title={isActive ? `Mark ${p.name} as Not Active` : `Mark ${p.name} as Active`}
+                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition-all flex items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed ${
+                          isActive
+                            ? 'bg-slate-900 hover:bg-rose-950/60 text-slate-300 hover:text-rose-300 border-slate-700 hover:border-rose-500/40'
+                            : 'bg-emerald-500/15 hover:bg-emerald-600 text-emerald-300 hover:text-white border-emerald-500/30'
+                        }`}
+                      >
+                        {isTogglingThis ? (
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                        ) : isActive ? (
+                          <UserX className="w-3 h-3" />
+                        ) : (
+                          <UserCheck className="w-3 h-3" />
+                        )}
+                        <span>{isActive ? 'Deactivate' : 'Activate'}</span>
+                      </button>
+                    )}
+
+                    {p.id !== currentUser.id && (
+                      <button
+                        onClick={() => handleAdminResetPassword(p.id, p.name)}
+                        disabled={resettingId === p.id}
+                        title={`Reset password for ${p.name}`}
+                        className="p-2 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed text-slate-400 hover:text-amber-300 border border-slate-800 transition-colors shrink-0 flex items-center justify-center"
+                      >
+                        {resettingId === p.id ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-400" />
+                        ) : (
+                          <KeyRound className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                    )}
                   </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Admin: Default Split Checked Boxes */}
+        {isCurrentUserAdmin && (
+          <div className="pt-4 border-t border-slate-800/80 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <SlidersHorizontal className="w-4 h-4 text-indigo-400 shrink-0" />
+                <div>
+                  <h4 className="text-sm font-bold text-white">
+                    Default Split Checked Boxes ({draftDefaultSplitIds.length}/{activeMembers.length})
+                  </h4>
+                  <p className="text-[11px] text-slate-400">
+                    Choose which active members are checked by default when logging a new Room Expense
+                  </p>
                 </div>
               </div>
 
-              {isCurrentUserAdmin && p.id !== currentUser.id && (
-                <button
-                  onClick={() => handleAdminResetPassword(p.id, p.name)}
-                  disabled={resettingId === p.id}
-                  title={`Reset password for ${p.name}`}
-                  className="p-2 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed text-slate-400 hover:text-amber-300 border border-slate-800 transition-colors shrink-0 flex items-center justify-center"
-                >
-                  {resettingId === p.id ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-400" />
-                  ) : (
-                    <KeyRound className="w-3.5 h-3.5" />
-                  )}
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => setDraftDefaultSplitIds(activeMembers.map((p) => p.id))}
+                className="text-xs font-semibold text-indigo-400 hover:text-indigo-300 self-start sm:self-auto"
+              >
+                Select All Active
+              </button>
             </div>
-          ))}
-        </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2">
+              {activeMembers.map((p) => {
+                const isChecked = draftDefaultSplitIds.includes(p.id);
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => toggleDraftDefaultSplit(p.id)}
+                    className={`flex items-center gap-2 p-2.5 rounded-xl border text-xs font-semibold transition-all ${
+                      isChecked
+                        ? 'bg-indigo-600/20 border-indigo-500/50 text-white'
+                        : 'bg-slate-950 border-slate-800 text-slate-500 hover:border-slate-700'
+                    }`}
+                  >
+                    <div
+                      className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 ${
+                        isChecked
+                          ? 'bg-indigo-600 border-indigo-500 text-white'
+                          : 'border-slate-700'
+                      }`}
+                    >
+                      {isChecked && <Check className="w-3 h-3 stroke-[3]" />}
+                    </div>
+                    <span className="truncate">{p.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center justify-between gap-3 pt-1">
+              <span className="text-[11px] text-slate-500">
+                {draftDefaultSplitIds.length === 0
+                  ? 'Select at least 1 active member.'
+                  : hasDefaultSplitChanges
+                  ? 'Unsaved changes to default split.'
+                  : 'Synced across all devices.'}
+              </span>
+              <button
+                type="button"
+                onClick={handleSaveDefaultSplit}
+                disabled={savingDefaults || !hasDefaultSplitChanges || draftDefaultSplitIds.length === 0}
+                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold flex items-center gap-1.5 transition-all"
+              >
+                {savingDefaults ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>Saving...</span>
+                  </>
+                ) : (
+                  <>
+                    <Check className="w-3.5 h-3.5" />
+                    <span>Save Default Split</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* 3. Admin Treasury Controls */}

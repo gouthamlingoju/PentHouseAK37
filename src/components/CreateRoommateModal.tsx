@@ -48,6 +48,7 @@ export const CreateRoommateModal: React.FC<CreateRoommateModalProps> = ({ isOpen
   const [upiId, setUpiId] = useState('');
   const [phone, setPhone] = useState('');
   const [color, setColor] = useState(COLOR_SWATCHES[5]);
+  const [defaultInSplit, setDefaultInSplit] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [createdCredentials, setCreatedCredentials] = useState<{
@@ -64,6 +65,7 @@ export const CreateRoommateModal: React.FC<CreateRoommateModalProps> = ({ isOpen
     setPassword(generateTempPassword());
     setUpiId('');
     setPhone('');
+    setDefaultInSplit(true);
     setError('');
     setCreatedCredentials(null);
     onClose();
@@ -90,6 +92,7 @@ export const CreateRoommateModal: React.FC<CreateRoommateModalProps> = ({ isOpen
       upi_id: upiId,
       phone,
       color,
+      default_in_split: defaultInSplit,
     });
 
     setLoading(false);
@@ -294,6 +297,24 @@ export const CreateRoommateModal: React.FC<CreateRoommateModalProps> = ({ isOpen
                 ))}
               </div>
             </div>
+
+            {/* Default Split Checkbox Option */}
+            <label className="flex items-start gap-2.5 rounded-xl border border-slate-800 bg-slate-950/60 p-3 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={defaultInSplit}
+                onChange={(e) => setDefaultInSplit(e.target.checked)}
+                className="mt-0.5 rounded border-slate-700 bg-slate-950 text-indigo-500 focus:ring-indigo-500"
+              />
+              <div>
+                <span className="text-xs font-bold text-slate-200 block">
+                  Include in default expense splits
+                </span>
+                <span className="text-[11px] text-slate-400">
+                  Automatically checked in "Split Equally Among" when logging new expenses
+                </span>
+              </div>
+            </label>
 
             <div className="pt-2 flex items-center justify-end gap-2.5">
               <button

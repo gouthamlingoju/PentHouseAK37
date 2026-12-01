@@ -52,6 +52,7 @@ export const TransactionsPage: React.FC<TransactionsPageProps> = ({
     isCurrentCycleActive,
     currentUser,
     isCurrentUserAdmin,
+    isCurrentUserActive,
   } = useApp();
 
   const [feedFilter, setFeedFilter] = useState<FeedFilter>('all');
@@ -189,7 +190,7 @@ export const TransactionsPage: React.FC<TransactionsPageProps> = ({
           </p>
         </div>
 
-        {isCurrentCycleActive && (
+        {isCurrentCycleActive && isCurrentUserActive && (
           <button
             onClick={() =>
               onOpenTransactionModal(feedFilter === 'admin_transfers' ? 'admin_transfer' : 'expense')
@@ -307,7 +308,9 @@ export const TransactionsPage: React.FC<TransactionsPageProps> = ({
               const payer = getProfile(pay.payer_id);
               const admin = getProfile(pay.recipient_admin_id);
               const canDelete =
-                isCurrentCycleActive && (isCurrentUserAdmin || pay.payer_id === currentUser.id);
+                isCurrentCycleActive &&
+                isCurrentUserActive &&
+                (isCurrentUserAdmin || pay.payer_id === currentUser.id);
 
               return (
                 <div
@@ -365,7 +368,9 @@ export const TransactionsPage: React.FC<TransactionsPageProps> = ({
               const pay = item.payment;
               const payer = getProfile(pay.payer_id);
               const canDelete =
-                isCurrentCycleActive && (isCurrentUserAdmin || pay.payer_id === currentUser.id);
+                isCurrentCycleActive &&
+                isCurrentUserActive &&
+                (isCurrentUserAdmin || pay.payer_id === currentUser.id);
 
               return (
                 <div
@@ -427,7 +432,9 @@ export const TransactionsPage: React.FC<TransactionsPageProps> = ({
                 : getProfile(exp.created_by);
 
             const canModify =
-              isCurrentCycleActive && (isCurrentUserAdmin || exp.created_by === currentUser.id);
+              isCurrentCycleActive &&
+              isCurrentUserActive &&
+              (isCurrentUserAdmin || exp.created_by === currentUser.id);
 
             return (
               <div

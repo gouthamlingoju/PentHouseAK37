@@ -48,6 +48,7 @@ export interface CreateRoommateInput {
   upi_id?: string;
   phone?: string;
   color?: string;
+  default_in_split?: boolean;
 }
 
 interface AppContextType {
@@ -73,6 +74,7 @@ interface AppContextType {
   activeAdmin: Profile | undefined;
   isCurrentCycleActive: boolean;
   isCurrentUserAdmin: boolean;
+  isCurrentUserActive: boolean;
   pendingApprovalsForMe: Settlement[];
   pendingInitiatedByMe: Settlement[];
   toasts: Toast[];
@@ -98,6 +100,8 @@ interface AppContextType {
   switchUser: (userId: string) => void;
   selectCycle: (cycleId: string) => void;
   updateProfile: (userId: string, data: Partial<Profile>) => Promise<void>;
+  setMemberActiveStatus: (profileId: string, isActive: boolean) => Promise<void>;
+  updateDefaultSplitMembers: (memberIds: string[]) => Promise<void>;
   addExpense: (expense: Omit<Expense, 'id' | 'created_at'>, paidByUserId?: string) => Promise<void>;
   updateExpense: (id: string, data: Partial<Expense>) => Promise<void>;
   deleteExpense: (id: string) => Promise<void>;
@@ -202,6 +206,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const profiles: Profile[] = (profRes.data || []).map((p: any) => ({
         ...p,
         is_admin: Boolean(p.is_admin),
+        is_active: p.is_active !== false,
+        default_in_split: p.default_in_split !== false,
         must_change_password: Boolean(p.must_change_password),
       }));
 
@@ -504,6 +510,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const isCurrentCycleActive = selectedCycle?.status === 'active';
   const isCurrentUserAdmin = Boolean(currentUser.is_admin);
+  const isCurrentUserActive = currentUser.is_active !== false;
 
   // Scoped records for selected cycle
   const cycleExpenses = useMemo(() => {
@@ -626,6 +633,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         color: input.color || '#8b5cf6',
         is_admin: false,
         is_active: true,
+        default_in_split: input.default_in_split !== false,
         created_at: new Date().toISOString(),
       };
       setData((prev) => ({ ...prev, profiles: [...prev.profiles, newProf] }));
@@ -731,12 +739,125 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showToast('success', 'Profile updated successfully!');
   };
 
+  const setMemberActiveStatus = async (profileId: string, isActive: boolean) => {
+    if (!isCurrentUserAdmin) {
+      showToast('error', 'Only the Admin can change member active status.');
+      return;
+    }
+
+    const target = data.profiles.find((p) => p.id === profileId);
+    if (!target) return;
+
+    if (target.is_admin && !isActive) {
+      showToast('error', 'Cannot make the active Admin inactive. Transfer Admin role first.');
+      return;
+    }
+
+    const nextDefaultInSplit = isActive ? true : false;
+
+    if (isLiveSupabase && supabase) {
+      const { error } = await supabase
+        .from('profiles')
+        .update({ is_active: isActive, default_in_split: nextDefaultInSplit })
+        .eq('id', profileId);
+
+      if (error) {
+        showToast('error', error.message);
+        return;
+      }
+      await refreshData();
+      showToast(
+        isActive ? 'success' : 'info',
+        `${target.name} marked as ${isActive ? 'Active' : 'Not Active'}`
+      );
+      return;
+    }
+
+    setData((prev) => ({
+      ...prev,
+      profiles: prev.profiles.map((p) =>
+        p.id === profileId
+          ? { ...p, is_active: isActive, default_in_split: nextDefaultInSplit }
+          : p
+      ),
+    }));
+    showToast(
+      isActive ? 'success' : 'info',
+      `${target.name} marked as ${isActive ? 'Active' : 'Not Active'}`
+    );
+  };
+
+  const updateDefaultSplitMembers = async (memberIds: string[]) => {
+    if (!isCurrentUserAdmin) {
+      showToast('error', 'Only the Admin can configure default split checkboxes.');
+      return;
+    }
+
+    const activeProfiles = data.profiles.filter((p) => p.is_active !== false);
+    const activeSet = new Set(activeProfiles.map((p) => p.id));
+    const checkedActiveIds = memberIds.filter((id) => activeSet.has(id));
+
+    if (checkedActiveIds.length === 0) {
+      showToast('error', 'Select at least one active roommate for the default split.');
+      return;
+    }
+
+    const uncheckedActiveIds = activeProfiles
+      .map((p) => p.id)
+      .filter((id) => !checkedActiveIds.includes(id));
+
+    if (isLiveSupabase && supabase) {
+      const updates: PromiseLike<any>[] = [];
+      if (checkedActiveIds.length > 0) {
+        updates.push(
+          supabase
+            .from('profiles')
+            .update({ default_in_split: true })
+            .in('id', checkedActiveIds)
+        );
+      }
+      if (uncheckedActiveIds.length > 0) {
+        updates.push(
+          supabase
+            .from('profiles')
+            .update({ default_in_split: false })
+            .in('id', uncheckedActiveIds)
+        );
+      }
+
+      const results = await Promise.all(updates);
+      const err = results.find((r) => r.error)?.error;
+      if (err) {
+        showToast('error', err.message);
+        return;
+      }
+
+      await refreshData();
+      showToast('success', `Default split updated (${checkedActiveIds.length} checked by default)`);
+      return;
+    }
+
+    setData((prev) => ({
+      ...prev,
+      profiles: prev.profiles.map((p) =>
+        p.is_active === false
+          ? { ...p, default_in_split: false }
+          : { ...p, default_in_split: checkedActiveIds.includes(p.id) }
+      ),
+    }));
+    showToast('success', `Default split updated (${checkedActiveIds.length} checked by default)`);
+  };
+
   const addExpense = async (
     expenseData: Omit<Expense, 'id' | 'created_at'>,
     paidByUserId?: string
   ) => {
     if (!isCurrentCycleActive) {
       showToast('error', 'Cannot add expenses to a closed monthly cycle');
+      return;
+    }
+    if (!isCurrentUserActive) {
+      showToast('error', 'Inactive members cannot log new expenses.');
       return;
     }
 
@@ -945,6 +1066,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const addPayment = async (paymentData: Omit<Payment, 'id' | 'created_at'>) => {
     if (!isCurrentCycleActive) {
       showToast('error', 'Cannot log payments in a closed monthly cycle');
+      return;
+    }
+    if (!isCurrentUserActive) {
+      showToast('error', 'Inactive members cannot log new payments.');
       return;
     }
 
@@ -1394,6 +1519,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         activeAdmin,
         isCurrentCycleActive,
         isCurrentUserAdmin,
+        isCurrentUserActive,
         pendingApprovalsForMe,
         pendingInitiatedByMe,
         toasts,
@@ -1413,6 +1539,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         switchUser,
         selectCycle,
         updateProfile,
+        setMemberActiveStatus,
+        updateDefaultSplitMembers,
         addExpense,
         updateExpense,
         deleteExpense,

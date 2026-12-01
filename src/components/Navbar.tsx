@@ -32,6 +32,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenProfile, onOpenNotificatio
     selectedCycle,
     selectCycle,
     isCurrentCycleActive,
+    isCurrentUserActive,
     activeAdmin,
     unreadNotificationCount,
   } = useApp();
@@ -43,6 +44,13 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenProfile, onOpenNotificatio
         <div className="bg-amber-500/15 border-b border-amber-500/30 px-4 py-1.5 text-center text-xs font-semibold text-amber-300 flex items-center justify-center gap-2">
           <Lock className="w-3.5 h-3.5" />
           <span>Viewing Archived Cycle ({selectedCycle.name}). Ledger is strictly Read-Only (RLS Protected).</span>
+        </div>
+      )}
+
+      {/* Top Banner if Member is Not Active */}
+      {currentUser.id !== 'loading' && !isCurrentUserActive && (
+        <div className="bg-slate-800/90 border-b border-slate-700 px-4 py-1.5 text-center text-xs font-semibold text-slate-300">
+          Your profile is marked <strong className="text-amber-300">Not Active</strong> by the Admin. You can view ledgers and settle dues, but cannot log new expenses.
         </div>
       )}
 
